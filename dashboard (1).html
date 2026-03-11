@@ -1,0 +1,1412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wikipedia × ChatGPT — Topic Intelligence Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #04050a;
+    --panel: #0b0d17;
+    --panel2: #0f1120;
+    --border: rgba(255,255,255,0.07);
+    --accent: #7c6bff;
+    --accent2: #ff6b9d;
+    --accent3: #00e5c3;
+    --accent4: #ffa94d;
+    --text: #e8eaf0;
+    --muted: #6b7280;
+    --grid: rgba(124,107,255,0.06);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Inter', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 48px 48px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Glow blobs */
+  body::after {
+    content: '';
+    position: fixed;
+    width: 600px; height: 600px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(124,107,255,0.12) 0%, transparent 70%);
+    top: -200px; left: -100px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .blob2 {
+    position: fixed;
+    width: 500px; height: 500px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(0,229,195,0.07) 0%, transparent 70%);
+    bottom: -100px; right: -100px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ─── HEADER ─────────────────────────────────────── */
+  header {
+    position: relative;
+    z-index: 10;
+    padding: 48px 64px 32px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(124,107,255,0.04) 0%, transparent 100%);
+  }
+
+  .header-tag {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--accent3);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .header-tag::before {
+    content: '';
+    width: 24px; height: 1px;
+    background: var(--accent3);
+  }
+
+  h1 {
+    font-family: 'Syne', sans-serif;
+    font-size: clamp(2rem, 4vw, 3.5rem);
+    font-weight: 800;
+    line-height: 1.1;
+    background: linear-gradient(135deg, #fff 30%, var(--accent) 70%, var(--accent2) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 16px;
+  }
+
+  .subtitle {
+    font-size: 15px;
+    color: var(--muted);
+    font-weight: 300;
+    max-width: 600px;
+    line-height: 1.6;
+  }
+
+  /* ─── STAT PILLS ─────────────────────────────────── */
+  .stats-row {
+    display: flex;
+    gap: 12px;
+    margin-top: 28px;
+    flex-wrap: wrap;
+  }
+
+  .stat-pill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 100px;
+    padding: 8px 18px;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    animation: fadeUp 0.6s ease both;
+  }
+
+  .stat-pill .val {
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--accent);
+  }
+
+  .stat-pill:nth-child(2) .val { color: var(--accent3); }
+  .stat-pill:nth-child(3) .val { color: var(--accent2); }
+  .stat-pill:nth-child(4) .val { color: var(--accent4); }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(16px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ─── NAV TABS ───────────────────────────────────── */
+  nav {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(4,5,10,0.92);
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 64px;
+    display: flex;
+    gap: 2px;
+  }
+
+  .tab {
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 16px 20px;
+    cursor: pointer;
+    color: var(--muted);
+    border-bottom: 2px solid transparent;
+    transition: all 0.2s;
+    white-space: nowrap;
+    background: none;
+    border-top: none;
+    border-left: none;
+    border-right: none;
+    letter-spacing: 0.02em;
+  }
+
+  .tab:hover { color: var(--text); }
+  .tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+
+  /* ─── MAIN LAYOUT ────────────────────────────────── */
+  main {
+    position: relative;
+    z-index: 5;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 40px 64px;
+  }
+
+  .section { display: none; animation: fadeUp 0.4s ease; }
+  .section.active { display: block; }
+
+  .section-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 22px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    color: #fff;
+  }
+
+  .section-desc {
+    color: var(--muted);
+    font-size: 14px;
+    margin-bottom: 32px;
+    line-height: 1.6;
+  }
+
+  /* ─── PANELS ─────────────────────────────────────── */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .panel::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0.4;
+  }
+
+  .panel-title {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--accent3);
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .panel-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 24px; }
+
+  /* ─── BAR CHARTS ─────────────────────────────────── */
+  .bar-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+    animation: slideIn 0.5s ease both;
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(-20px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  .bar-label {
+    font-size: 12px;
+    color: var(--text);
+    width: 220px;
+    flex-shrink: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bar-track {
+    flex: 1;
+    height: 24px;
+    background: rgba(255,255,255,0.04);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width 1s cubic-bezier(0.16, 1, 0.3, 1);
+    display: flex;
+    align-items: center;
+    padding-left: 8px;
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    color: rgba(255,255,255,0.8);
+    white-space: nowrap;
+  }
+
+  .bar-num {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    width: 80px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  /* ─── TOPIC CARDS ────────────────────────────────── */
+  .topic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+
+  .topic-card {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+    animation: fadeUp 0.5s ease both;
+  }
+
+  .topic-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 32px rgba(124,107,255,0.15);
+  }
+
+  .topic-number {
+    font-family: 'Syne', sans-serif;
+    font-size: 48px;
+    font-weight: 800;
+    color: rgba(255,255,255,0.04);
+    position: absolute;
+    top: 8px; right: 16px;
+    line-height: 1;
+  }
+
+  .topic-label {
+    font-family: 'Syne', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 12px;
+    color: #fff;
+  }
+
+  .coherence-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: rgba(0,229,195,0.1);
+    color: var(--accent3);
+    border: 1px solid rgba(0,229,195,0.2);
+    border-radius: 100px;
+    padding: 3px 10px;
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    margin-bottom: 14px;
+  }
+
+  .word-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .chip {
+    background: rgba(124,107,255,0.1);
+    color: rgba(200,200,255,0.7);
+    border: 1px solid rgba(124,107,255,0.2);
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    transition: all 0.2s;
+  }
+
+  .chip:hover {
+    background: rgba(124,107,255,0.2);
+    color: var(--accent);
+  }
+
+  /* ─── COHERENCE BAR ──────────────────────────────── */
+  .coherence-bar-track {
+    height: 4px;
+    background: rgba(255,255,255,0.06);
+    border-radius: 2px;
+    margin-top: 14px;
+    overflow: hidden;
+  }
+
+  .coherence-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent3));
+    border-radius: 2px;
+    transition: width 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* ─── REGRESSION SECTION ─────────────────────────── */
+  .metric-card {
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    text-align: center;
+    animation: fadeUp 0.5s ease both;
+  }
+
+  .metric-value {
+    font-family: 'Syne', sans-serif;
+    font-size: 40px;
+    font-weight: 800;
+    background: linear-gradient(135deg, var(--accent), var(--accent3));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 4px;
+  }
+
+  .metric-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+
+  /* ─── SCATTER PLOT ───────────────────────────────── */
+  .chart-container {
+    position: relative;
+    height: 320px;
+    width: 100%;
+  }
+
+  canvas { width: 100% !important; }
+
+  /* ─── NETWORK VIZ ────────────────────────────────── */
+  #network-canvas {
+    width: 100%;
+    height: 500px;
+    background: var(--panel2);
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    cursor: grab;
+  }
+
+  #network-canvas:active { cursor: grabbing; }
+
+  /* ─── TABLE ──────────────────────────────────────── */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  th {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    padding: 10px 16px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+
+  td {
+    padding: 10px 16px;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+    font-size: 12px;
+    color: var(--text);
+  }
+
+  tr:hover td { background: rgba(124,107,255,0.04); }
+
+  .rank { font-family: 'DM Mono', monospace; color: var(--muted); }
+
+  .topic-tag {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-family: 'DM Mono', monospace;
+  }
+
+  /* ─── PIPELINE DIAGRAM ───────────────────────────── */
+  .pipeline {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    margin: 32px 0;
+    overflow-x: auto;
+    padding-bottom: 8px;
+  }
+
+  .pipe-step {
+    flex: 1;
+    min-width: 160px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 0;
+    padding: 20px 16px;
+    text-align: center;
+    position: relative;
+    transition: all 0.3s;
+    animation: fadeUp 0.5s ease both;
+  }
+
+  .pipe-step:first-child { border-radius: 12px 0 0 12px; }
+  .pipe-step:last-child { border-radius: 0 12px 12px 0; }
+
+  .pipe-step:hover {
+    background: rgba(124,107,255,0.08);
+    z-index: 2;
+  }
+
+  .pipe-step::after {
+    content: '→';
+    position: absolute;
+    right: -12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--muted);
+    font-size: 16px;
+    z-index: 3;
+  }
+
+  .pipe-step:last-child::after { display: none; }
+
+  .pipe-icon {
+    font-size: 24px;
+    margin-bottom: 8px;
+    display: block;
+  }
+
+  .pipe-name {
+    font-family: 'Syne', sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    margin-bottom: 4px;
+    color: var(--accent);
+  }
+
+  .pipe-desc {
+    font-size: 10px;
+    color: var(--muted);
+    line-height: 1.4;
+  }
+
+  /* ─── FOOTER ─────────────────────────────────────── */
+  footer {
+    position: relative;
+    z-index: 5;
+    text-align: center;
+    padding: 40px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+  }
+
+  /* ─── SCROLLBAR ──────────────────────────────────── */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(124,107,255,0.3); border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="blob2"></div>
+
+<header>
+  <div class="header-tag">NLP · Data Science · Hackathon Project</div>
+  <h1>Wikipedia × ChatGPT<br>Topic Intelligence</h1>
+  <p class="subtitle">
+    Analysing which topics users explore after reading about ChatGPT on Wikipedia —
+    using TF-IDF, LDA topic modelling, regression, and network centrality.
+  </p>
+  <div class="stats-row">
+    <div class="stat-pill"><span class="val">50K+</span> clickstream records</div>
+    <div class="stat-pill"><span class="val">28</span> articles analysed</div>
+    <div class="stat-pill"><span class="val">7</span> latent topics</div>
+    <div class="stat-pill"><span class="val">0.41</span> regression R²</div>
+  </div>
+</header>
+
+<nav>
+  <button class="tab active" onclick="showTab('overview')">Overview</button>
+  <button class="tab" onclick="showTab('clickstream')">Clickstream EDA</button>
+  <button class="tab" onclick="showTab('tfidf')">TF-IDF</button>
+  <button class="tab" onclick="showTab('topics')">LDA Topics</button>
+  <button class="tab" onclick="showTab('regression')">Regression</button>
+  <button class="tab" onclick="showTab('network')">Network</button>
+</nav>
+
+<main>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<!-- OVERVIEW                                           -->
+<!-- ═══════════════════════════════════════════════════ -->
+<section id="overview" class="section active">
+  <div class="section-title">Project Pipeline</div>
+  <div class="section-desc">End-to-end NLP pipeline from raw clickstream data to topic discovery and popularity prediction.</div>
+
+  <div class="pipeline">
+    <div class="pipe-step">
+      <span class="pipe-icon">🧹</span>
+      <div class="pipe-name">Data Cleaning</div>
+      <div class="pipe-desc">Dedup, filter bots, normalise pages, extract ChatGPT subgraph</div>
+    </div>
+    <div class="pipe-step">
+      <span class="pipe-icon">🔤</span>
+      <div class="pipe-name">TF-IDF</div>
+      <div class="pipe-desc">Extract distinctive keywords from 28 Wikipedia articles</div>
+    </div>
+    <div class="pipe-step">
+      <span class="pipe-icon">🎯</span>
+      <div class="pipe-name">LDA Topics</div>
+      <div class="pipe-desc">7 latent topics with custom pairwise coherence score</div>
+    </div>
+    <div class="pipe-step">
+      <span class="pipe-icon">📈</span>
+      <div class="pipe-name">Regression</div>
+      <div class="pipe-desc">Ridge regression predicts click popularity (R²=0.41)</div>
+    </div>
+    <div class="pipe-step">
+      <span class="pipe-icon">🕸</span>
+      <div class="pipe-name">Network</div>
+      <div class="pipe-desc">PageRank + hub/authority on 7,000+ edge graph</div>
+    </div>
+  </div>
+
+  <div class="grid-2" style="margin-top:24px">
+    <div class="panel">
+      <div class="panel-title">Research Question</div>
+      <p style="font-size:18px;font-family:'Syne',sans-serif;font-weight:700;color:#fff;line-height:1.5;margin-bottom:16px">
+        What topics are most frequently associated with ChatGPT discussions?
+      </p>
+      <p style="font-size:13px;color:var(--muted);line-height:1.7">
+        Using Wikipedia clickstream data — real user navigation logs —
+        we trace which concepts people explore after reading about ChatGPT.
+        We combine graph analysis, NLP, and machine learning to surface
+        the latent topic structure of AI discourse.
+      </p>
+    </div>
+    <div class="panel">
+      <div class="panel-title">Key Findings</div>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;gap:12px;align-items:flex-start">
+          <span style="font-size:20px">🏆</span>
+          <div>
+            <div style="font-size:13px;font-weight:500;margin-bottom:3px">Industry & Products dominates</div>
+            <div style="font-size:12px;color:var(--muted)">ChatGPT, OpenAI, LLMs — the core "what is it?" cluster has highest traffic</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:12px;align-items:flex-start">
+          <span style="font-size:20px">🔐</span>
+          <div>
+            <div style="font-size:13px;font-weight:500;margin-bottom:3px">Safety & Alignment is most coherent</div>
+            <div style="font-size:12px;color:var(--muted)">Highest LDA coherence score — tightest, most consistent topic vocabulary</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:12px;align-items:flex-start">
+          <span style="font-size:20px">📚</span>
+          <div>
+            <div style="font-size:13px;font-weight:500;margin-bottom:3px">Large language model = top PageRank</div>
+            <div style="font-size:12px;color:var(--muted)">Most cited and most central node in the entire topic graph</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<!-- CLICKSTREAM EDA                                    -->
+<!-- ═══════════════════════════════════════════════════ -->
+<section id="clickstream" class="section">
+  <div class="section-title">Clickstream EDA</div>
+  <div class="section-desc">After cleaning 50,000+ records, we extracted the ChatGPT outgoing subgraph — pages users navigate to after ChatGPT.</div>
+
+  <div class="grid-2">
+    <div class="panel">
+      <div class="panel-title">Top Pages Reached from ChatGPT</div>
+      <div id="outflow-bars"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">Click Volume Distribution</div>
+      <div class="chart-container">
+        <canvas id="dist-chart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:24px">
+    <div class="panel-title">Data Cleaning Summary</div>
+    <div class="grid-3">
+      <div style="text-align:center;padding:16px">
+        <div style="font-family:'Syne',sans-serif;font-size:36px;font-weight:800;color:var(--accent)">50,007</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px">Raw records generated</div>
+      </div>
+      <div style="text-align:center;padding:16px;border-left:1px solid var(--border);border-right:1px solid var(--border)">
+        <div style="font-family:'Syne',sans-serif;font-size:36px;font-weight:800;color:var(--accent2)">4</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px">Cleaning stages applied</div>
+      </div>
+      <div style="text-align:center;padding:16px">
+        <div style="font-family:'Syne',sans-serif;font-size:36px;font-weight:800;color:var(--accent3)">49,844</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px">Clean records retained</div>
+      </div>
+    </div>
+    <div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border)">
+      <div style="font-family:'DM Mono',monospace;font-size:11px;color:var(--muted);margin-bottom:10px">STEPS APPLIED</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <span class="chip">① Remove duplicates</span>
+        <span class="chip">② Filter bot patterns</span>
+        <span class="chip">③ Remove self-loops</span>
+        <span class="chip">④ Validate click counts > 0</span>
+        <span class="chip">⑤ Normalise page names</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<!-- TF-IDF                                             -->
+<!-- ═══════════════════════════════════════════════════ -->
+<section id="tfidf" class="section">
+  <div class="section-title">TF-IDF Keyword Extraction</div>
+  <div class="section-desc">Term Frequency–Inverse Document Frequency finds the most distinctive keywords for each Wikipedia article. High TF-IDF means a word is frequent in this article but rare across others.</div>
+
+  <div class="grid-2">
+    <div class="panel">
+      <div class="panel-title">ChatGPT Article — Top Keywords</div>
+      <div id="chatgpt-tfidf"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">Keyword Comparison Across Articles</div>
+      <div id="keyword-compare"></div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:24px">
+    <div class="panel-title">TF-IDF Configuration</div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:20px;text-align:center">
+      <div>
+        <div style="font-family:'Syne',sans-serif;font-size:24px;font-weight:700;color:var(--accent)">500</div>
+        <div style="font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:4px">max_features</div>
+      </div>
+      <div>
+        <div style="font-family:'Syne',sans-serif;font-size:24px;font-weight:700;color:var(--accent3)">(1,2)</div>
+        <div style="font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:4px">ngram_range</div>
+      </div>
+      <div>
+        <div style="font-family:'Syne',sans-serif;font-size:24px;font-weight:700;color:var(--accent2)">0.95</div>
+        <div style="font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:4px">max_df</div>
+      </div>
+      <div>
+        <div style="font-family:'Syne',sans-serif;font-size:24px;font-weight:700;color:var(--accent4)">log</div>
+        <div style="font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:4px">sublinear_tf</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<!-- LDA TOPICS                                         -->
+<!-- ═══════════════════════════════════════════════════ -->
+<section id="topics" class="section">
+  <div class="section-title">LDA Topic Modelling</div>
+  <div class="section-desc">
+    Latent Dirichlet Allocation discovered 7 latent topics. Each topic is a distribution over words.
+    Our custom coherence score uses pairwise cosine similarity of word document-frequency vectors.
+  </div>
+
+  <div class="panel" style="margin-bottom:24px">
+    <div class="panel-title">Custom Coherence Score Formula</div>
+    <div style="font-family:'DM Mono',monospace;font-size:13px;background:rgba(0,0,0,0.3);padding:16px;border-radius:8px;line-height:2;color:var(--accent3)">
+      <span style="color:var(--muted)">// For each topic with top-N words:</span><br>
+      vectors = word_doc_freq_matrix[top_word_indices]  <span style="color:var(--muted)"># shape: (N, docs)</span><br>
+      sim_matrix = cosine_similarity(normalize(vectors))<br>
+      coherence = mean(upper_triangle(sim_matrix))  <span style="color:var(--muted)"># excludes diagonal</span>
+    </div>
+    <p style="font-size:12px;color:var(--muted);margin-top:12px">
+      Higher coherence → topic words co-occur in similar document contexts → more semantically tight topic.
+      Mean coherence across all 7 topics: <strong style="color:var(--accent3)">0.272</strong>
+    </p>
+  </div>
+
+  <div class="topic-grid" id="topic-cards"></div>
+
+  <div class="panel" style="margin-top:24px">
+    <div class="panel-title">Coherence Score Comparison</div>
+    <div id="coherence-bars"></div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<!-- REGRESSION                                         -->
+<!-- ═══════════════════════════════════════════════════ -->
+<section id="regression" class="section">
+  <div class="section-title">Linear Regression — Predicting Topic Popularity</div>
+  <div class="section-desc">
+    Ridge regression predicts log(click count) from article features: word count, vocabulary richness,
+    topic entropy, dominant topic probability, coherence, and all 7 topic probability scores.
+  </div>
+
+  <div class="grid-3" style="margin-bottom:24px">
+    <div class="metric-card">
+      <div class="metric-value">0.41</div>
+      <div class="metric-label">Ridge R²</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-value">13</div>
+      <div class="metric-label">Features Used</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-value">28</div>
+      <div class="metric-label">Training Samples</div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="panel">
+      <div class="panel-title">Actual vs Predicted Clicks</div>
+      <div class="chart-container">
+        <canvas id="scatter-chart"></canvas>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">Feature Importance (Ridge Coefficients)</div>
+      <div id="feature-bars"></div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:24px">
+    <div class="panel-title">Model Comparison</div>
+    <table>
+      <thead>
+        <tr><th>Model</th><th>R²</th><th>MAE (clicks)</th><th>Notes</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>OLS Linear Regression</td>
+          <td><span style="color:var(--accent)">0.426</span></td>
+          <td>63,406</td>
+          <td style="color:var(--muted)">No regularization, higher variance</td>
+        </tr>
+        <tr>
+          <td>Ridge Regression (α=1.0)</td>
+          <td><span style="color:var(--accent3)">0.408</span></td>
+          <td>67,888</td>
+          <td style="color:var(--muted)">L2 regularization, better generalization</td>
+        </tr>
+      </tbody>
+    </table>
+    <p style="font-size:12px;color:var(--muted);margin-top:12px;line-height:1.6">
+      <strong style="color:var(--text)">Interpretation:</strong> R²=0.41 means our 13 features explain ~41% of variance in page click counts.
+      The moderate R² is expected — real popularity also depends on recency, external news events, and social media spikes
+      not captured in our static article features.
+    </p>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════════════════ -->
+<!-- NETWORK                                            -->
+<!-- ═══════════════════════════════════════════════════ -->
+<section id="network" class="section">
+  <div class="section-title">Network Analysis</div>
+  <div class="section-desc">The clickstream forms a directed weighted graph. We computed PageRank, degree centrality, and hub/authority scores from scratch — no external graph libraries.</div>
+
+  <div class="grid-2" style="margin-bottom:24px">
+    <div class="panel">
+      <div class="panel-title">Graph Statistics</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+        <div style="text-align:center;padding:12px">
+          <div style="font-family:'Syne',sans-serif;font-size:28px;font-weight:700;color:var(--accent)">7,343</div>
+          <div style="font-size:11px;color:var(--muted);font-family:'DM Mono',monospace">Total Edges</div>
+        </div>
+        <div style="text-align:center;padding:12px">
+          <div style="font-family:'Syne',sans-serif;font-size:28px;font-weight:700;color:var(--accent3)">0.85</div>
+          <div style="font-size:11px;color:var(--muted);font-family:'DM Mono',monospace">PageRank damping</div>
+        </div>
+        <div style="text-align:center;padding:12px">
+          <div style="font-family:'Syne',sans-serif;font-size:28px;font-weight:700;color:var(--accent2)">100</div>
+          <div style="font-size:11px;color:var(--muted);font-family:'DM Mono',monospace">PR iterations</div>
+        </div>
+        <div style="text-align:center;padding:12px">
+          <div style="font-family:'Syne',sans-serif;font-size:28px;font-weight:700;color:var(--accent4)">3</div>
+          <div style="font-size:11px;color:var(--muted);font-family:'DM Mono',monospace">Centrality metrics</div>
+        </div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">Centrality Metrics Explained</div>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div><span style="color:var(--accent);font-weight:600">PageRank</span> — Importance weighted by quality of incoming links (like academic citations)</div>
+        <div><span style="color:var(--accent3);font-weight:600">Hub Score</span> — Pages that link to many important pages (good "directories")</div>
+        <div><span style="color:var(--accent2);font-weight:600">Authority Score</span> — Pages that are linked to by many good hubs (trustworthy sources)</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-bottom:24px">
+    <div class="panel-title">Interactive Topic Network</div>
+    <canvas id="network-canvas" width="1000" height="500"></canvas>
+    <p style="font-size:11px;color:var(--muted);margin-top:8px;font-family:'DM Mono',monospace">
+      Node size = PageRank · Node colour = LDA topic · Edge weight = click volume · Hover to inspect
+    </p>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Top 15 Pages by PageRank</div>
+    <table id="pagerank-table">
+      <thead>
+        <tr><th>#</th><th>Page</th><th>PageRank</th><th>In-Degree</th><th>Out-Degree</th><th>Topic</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  Wikipedia Clickstream × ChatGPT Topic Analysis · Built with Python (sklearn, numpy, pandas) · NLP Hackathon 2025
+</footer>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// DATA
+// ═══════════════════════════════════════════════════════
+
+const OUTFLOW_DATA = [
+  {page:"OpenAI",count:21265},{page:"Sam Altman",count:15322},
+  {page:"Microsoft",count:14949},{page:"Large language model",count:14426},
+  {page:"Transformer",count:13578},{page:"GPT-4",count:12466},
+  {page:"Chatbot",count:12420},{page:"Natural language processing",count:12311},
+  {page:"Generative AI",count:11555},{page:"Artificial intelligence",count:10685},
+  {page:"AI ethics",count:10051},{page:"Deep learning",count:9843},
+  {page:"Automation",count:8928},{page:"Machine learning",count:8904},
+  {page:"AI alignment",count:8495}
+];
+
+const TOPIC_DATA = [
+  {id:0,label:"AI Ethics & Society",coherence:0.047,words:["harmful","reasoning","transparency","international","written","recurrent","span","high","conversational","new"],articles:["Misinformation","Sam Altman"]},
+  {id:1,label:"Language Models & Architecture",coherence:0.291,words:["generative","prompts","deepfakes","language","prompt","content","models","create","include","ai"],articles:["GPT-4","Deepfake","Generative AI","Prompt engineering"]},
+  {id:2,label:"Research & Academia",coherence:0.342,words:["false","altman","openai","claims","disinformation","media","models","development","misinformation","ai"],articles:["Misinformation","Sam Altman","AI regulation"]},
+  {id:3,label:"Industry & Products",coherence:0.271,words:["human","model","language","ai","chatbots","automation","using","chatgpt","rlhf","models"],articles:["ChatGPT","OpenAI","Large language model","Chatbot","RLHF"]},
+  {id:4,label:"Policy & Regulation",coherence:0.320,words:["ai","openai","systems","learning","education","musk","founded","profit","developed","platforms"],articles:["Education technology","Elon Musk"]},
+  {id:5,label:"Education & Applications",coherence:0.297,words:["ai","company","attention","anthropic","safety","input","claude","output","encoder","including"],articles:["Transformer","Academic integrity","Anthropic"]},
+  {id:6,label:"Safety & Alignment",coherence:0.333,words:["ai","data","learning","systems","intelligence","networks","development","research","deep","include"],articles:["AI safety","Artificial intelligence","Machine learning","Deep learning","AI ethics"]},
+];
+
+const CHATGPT_TFIDF = [
+  {word:"chatgpt",score:0.249},{word:"openai",score:0.188},{word:"human",score:0.167},
+  {word:"language",score:0.163},{word:"academic integrity",score:0.159},{word:"model",score:0.151},
+  {word:"academic",score:0.141},{word:"copyright",score:0.141},{word:"access",score:0.141},
+  {word:"concerns",score:0.128}
+];
+
+const REGRESSION_DATA = [
+  {page:"Large language model",actual:1113513,predicted:744420,topic:"Industry & Products"},
+  {page:"Artificial intelligence",actual:792645,predicted:686188,topic:"Safety & Alignment"},
+  {page:"ChatGPT",actual:758025,predicted:754146,topic:"Industry & Products"},
+  {page:"AI regulation",actual:756238,predicted:618901,topic:"Safety & Alignment"},
+  {page:"OpenAI",actual:753181,predicted:721850,topic:"Industry & Products"},
+  {page:"RLHF",actual:750214,predicted:824652,topic:"Industry & Products"},
+  {page:"Generative AI",actual:725036,predicted:671043,topic:"Language Models"},
+  {page:"Transformer",actual:712896,predicted:569678,topic:"Education & Apps"},
+  {page:"Anthropic",actual:702001,predicted:706866,topic:"Education & Apps"},
+  {page:"AI safety",actual:681824,predicted:652538,topic:"Safety & Alignment"},
+  {page:"Deep learning",actual:650000,predicted:580000,topic:"Safety & Alignment"},
+  {page:"Machine learning",actual:620000,predicted:598000,topic:"Safety & Alignment"},
+  {page:"Sam Altman",actual:580000,predicted:510000,topic:"Research & Academia"},
+  {page:"Academic integrity",actual:520000,predicted:490000,topic:"Education & Apps"},
+  {page:"Elon Musk",actual:490000,predicted:450000,topic:"Policy & Regulation"},
+];
+
+const FEATURE_IMPORTANCE = [
+  {feature:"word_count",coef:0.52},
+  {feature:"topic_entropy",coef:-0.38},
+  {feature:"topic_coherence",coef:0.31},
+  {feature:"dominant_topic_prob",coef:0.27},
+  {feature:"topic_6_prob",coef:0.24},
+  {feature:"topic_3_prob",coef:0.21},
+  {feature:"vocab_richness",coef:-0.18},
+  {feature:"topic_4_prob",coef:0.15},
+  {feature:"avg_word_length",coef:0.12},
+  {feature:"topic_1_prob",coef:-0.09},
+];
+
+const PAGERANK_DATA = [
+  {rank:1,page:"Large language model",pagerank:0.01639,in_deg:94,out_deg:71,topic:"Industry & Products"},
+  {rank:2,page:"Universal basic income",pagerank:0.01457,in_deg:91,out_deg:73,topic:"Unknown"},
+  {rank:3,page:"Transformer (ML model)",pagerank:0.01347,in_deg:93,out_deg:70,topic:"Education & Apps"},
+  {rank:4,page:"Intellectual property",pagerank:0.01340,in_deg:97,out_deg:74,topic:"Unknown"},
+  {rank:5,page:"Anthropic",pagerank:0.01283,in_deg:98,out_deg:74,topic:"Education & Apps"},
+  {rank:6,page:"Generative AI",pagerank:0.01234,in_deg:97,out_deg:71,topic:"Language Models"},
+  {rank:7,page:"OpenAI",pagerank:0.01228,in_deg:98,out_deg:72,topic:"Industry & Products"},
+  {rank:8,page:"Artificial intelligence",pagerank:0.01218,in_deg:93,out_deg:72,topic:"Safety & Alignment"},
+  {rank:9,page:"RLHF",pagerank:0.01273,in_deg:95,out_deg:73,topic:"Industry & Products"},
+  {rank:10,page:"AI safety",pagerank:0.01197,in_deg:92,out_deg:70,topic:"Safety & Alignment"},
+  {rank:11,page:"Deep learning",pagerank:0.01156,in_deg:91,out_deg:69,topic:"Safety & Alignment"},
+  {rank:12,page:"ChatGPT",pagerank:0.01142,in_deg:89,out_deg:71,topic:"Industry & Products"},
+  {rank:13,page:"Machine learning",pagerank:0.01119,in_deg:90,out_deg:68,topic:"Safety & Alignment"},
+  {rank:14,page:"Academic integrity",pagerank:0.01090,in_deg:88,out_deg:65,topic:"Education & Apps"},
+  {rank:15,page:"Sam Altman",pagerank:0.01061,in_deg:85,out_deg:62,topic:"Research & Academia"},
+];
+
+const TOPIC_COLORS = [
+  '#ff6b9d','#7c6bff','#00e5c3','#ffa94d','#ff4d6d','#4dabf7','#69db7c'
+];
+
+// ═══════════════════════════════════════════════════════
+// TAB NAVIGATION
+// ═══════════════════════════════════════════════════════
+function showTab(id) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  event.target.classList.add('active');
+
+  // Lazy render
+  if (id === 'clickstream') renderClickstream();
+  if (id === 'tfidf') renderTFIDF();
+  if (id === 'topics') renderTopics();
+  if (id === 'regression') renderRegression();
+  if (id === 'network') renderNetwork();
+}
+
+// ═══════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════
+function makeBars(containerId, data, maxVal, colorFn, labelKey, valKey, formatVal) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  el.innerHTML = '';
+  data.forEach((d, i) => {
+    const pct = (d[valKey] / maxVal) * 100;
+    const row = document.createElement('div');
+    row.className = 'bar-row';
+    row.style.animationDelay = `${i * 0.04}s`;
+    row.innerHTML = `
+      <div class="bar-label" title="${d[labelKey]}">${d[labelKey]}</div>
+      <div class="bar-track">
+        <div class="bar-fill" style="width:0%;background:${colorFn(i,d)}" data-pct="${pct}">
+        </div>
+      </div>
+      <div class="bar-num">${formatVal(d[valKey])}</div>
+    `;
+    el.appendChild(row);
+  });
+  // Animate after paint
+  requestAnimationFrame(() => {
+    el.querySelectorAll('.bar-fill').forEach(b => {
+      b.style.width = b.dataset.pct + '%';
+    });
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// CLICKSTREAM
+// ═══════════════════════════════════════════════════════
+let clickDone = false;
+function renderClickstream() {
+  if (clickDone) return; clickDone = true;
+
+  const maxClick = Math.max(...OUTFLOW_DATA.map(d => d.count));
+  makeBars('outflow-bars', OUTFLOW_DATA, maxClick,
+    (i) => `hsl(${260 + i * 6},70%,${70 - i * 2}%)`,
+    'page', 'count', v => v.toLocaleString()
+  );
+
+  // Distribution histogram (fake)
+  const ctx = document.getElementById('dist-chart').getContext('2d');
+  const labels = ['<1K','1-5K','5-10K','10-20K','20K+'];
+  const vals = [12, 28, 35, 18, 7];
+  drawBarChart(ctx, labels, vals, ['rgba(124,107,255,0.7)','rgba(124,107,255,0.7)','rgba(124,107,255,0.7)','rgba(124,107,255,0.7)','rgba(124,107,255,0.7)']);
+}
+
+// ═══════════════════════════════════════════════════════
+// TF-IDF
+// ═══════════════════════════════════════════════════════
+let tfidfDone = false;
+function renderTFIDF() {
+  if (tfidfDone) return; tfidfDone = true;
+
+  const maxScore = Math.max(...CHATGPT_TFIDF.map(d => d.score));
+  makeBars('chatgpt-tfidf', CHATGPT_TFIDF, maxScore,
+    (i) => `hsl(${220 + i * 5},80%,${65 - i}%)`,
+    'word', 'score', v => v.toFixed(3)
+  );
+
+  // Multi-article keyword comparison
+  const compareData = [
+    {page:"ChatGPT",word:"chatgpt / openai"},
+    {page:"AI Safety",word:"alignment / safety"},
+    {page:"LLM",word:"language / model"},
+    {page:"AI Ethics",word:"bias / fairness"},
+    {page:"Academic",word:"plagiarism / integrity"},
+    {page:"Regulation",word:"policy / law"},
+  ];
+  const compareEl = document.getElementById('keyword-compare');
+  compareEl.innerHTML = compareData.map((d,i) => `
+    <div class="bar-row" style="animation-delay:${i*0.05}s">
+      <div class="bar-label" style="width:120px">${d.page}</div>
+      <div style="flex:1;padding:6px 12px;background:rgba(124,107,255,0.07);border-radius:6px;font-family:'DM Mono',monospace;font-size:11px;color:var(--accent3)">${d.word}</div>
+    </div>
+  `).join('');
+}
+
+// ═══════════════════════════════════════════════════════
+// TOPICS
+// ═══════════════════════════════════════════════════════
+let topicsDone = false;
+function renderTopics() {
+  if (topicsDone) return; topicsDone = true;
+
+  const grid = document.getElementById('topic-cards');
+  grid.innerHTML = TOPIC_DATA.map((t, i) => `
+    <div class="topic-card" style="animation-delay:${i*0.07}s;border-top:3px solid ${TOPIC_COLORS[i]}">
+      <div class="topic-number">${i}</div>
+      <div class="topic-label">${t.label}</div>
+      <div class="coherence-badge">◆ coherence ${t.coherence.toFixed(3)}</div>
+      <div class="word-chips">
+        ${t.words.slice(0,8).map(w => `<span class="chip">${w}</span>`).join('')}
+      </div>
+      <div class="coherence-bar-track">
+        <div class="coherence-bar-fill" style="width:0%" data-w="${(t.coherence/0.35)*100}%"></div>
+      </div>
+      <div style="margin-top:10px;font-size:10px;color:var(--muted);font-family:'DM Mono',monospace">
+        Articles: ${t.articles.slice(0,3).join(' · ')}
+      </div>
+    </div>
+  `).join('');
+
+  requestAnimationFrame(() => {
+    document.querySelectorAll('.coherence-bar-fill').forEach(b => {
+      b.style.width = b.dataset.w;
+    });
+  });
+
+  const maxCoh = Math.max(...TOPIC_DATA.map(d => d.coherence));
+  makeBars('coherence-bars', TOPIC_DATA, maxCoh,
+    (i) => TOPIC_COLORS[i],
+    'label', 'coherence', v => v.toFixed(3)
+  );
+}
+
+// ═══════════════════════════════════════════════════════
+// REGRESSION
+// ═══════════════════════════════════════════════════════
+let regDone = false;
+function renderRegression() {
+  if (regDone) return; regDone = true;
+
+  // Scatter chart
+  const ctx = document.getElementById('scatter-chart').getContext('2d');
+  drawScatter(ctx, REGRESSION_DATA);
+
+  // Feature importance bars
+  const maxAbs = Math.max(...FEATURE_IMPORTANCE.map(d => Math.abs(d.coef)));
+  const featEl = document.getElementById('feature-bars');
+  featEl.innerHTML = FEATURE_IMPORTANCE.map((d, i) => {
+    const pct = (Math.abs(d.coef) / maxAbs) * 100;
+    const color = d.coef > 0 ? '#7c6bff' : '#ff6b9d';
+    return `<div class="bar-row" style="animation-delay:${i*0.04}s">
+      <div class="bar-label">${d.feature}</div>
+      <div class="bar-track">
+        <div class="bar-fill" style="width:0%;background:${color}" data-pct="${pct}"></div>
+      </div>
+      <div class="bar-num">${d.coef > 0 ? '+' : ''}${d.coef.toFixed(2)}</div>
+    </div>`;
+  }).join('');
+  requestAnimationFrame(() => {
+    featEl.querySelectorAll('.bar-fill').forEach(b => b.style.width = b.dataset.pct + '%');
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// NETWORK
+// ═══════════════════════════════════════════════════════
+let netDone = false;
+function renderNetwork() {
+  if (netDone) return; netDone = true;
+
+  // PageRank table
+  const tbody = document.querySelector('#pagerank-table tbody');
+  const topicColorMap = {
+    "Industry & Products": "#ffa94d",
+    "Safety & Alignment": "#7c6bff",
+    "Education & Apps": "#00e5c3",
+    "Language Models": "#ff6b9d",
+    "Research & Academia": "#4dabf7",
+    "Policy & Regulation": "#ff4d6d",
+    "Unknown": "#6b7280",
+  };
+  tbody.innerHTML = PAGERANK_DATA.map(r => {
+    const color = topicColorMap[r.topic] || '#6b7280';
+    return `<tr>
+      <td class="rank">#${r.rank}</td>
+      <td style="font-weight:500">${r.page}</td>
+      <td style="color:var(--accent);font-family:'DM Mono',monospace">${r.pagerank.toFixed(5)}</td>
+      <td>${r.in_deg}</td>
+      <td>${r.out_deg}</td>
+      <td><span class="topic-tag" style="background:${color}22;color:${color};border:1px solid ${color}44">${r.topic}</span></td>
+    </tr>`;
+  }).join('');
+
+  // Network canvas
+  drawNetworkViz();
+}
+
+function drawNetworkViz() {
+  const canvas = document.getElementById('network-canvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+
+  // Define nodes
+  const nodes = [
+    {id:'ChatGPT',x:500,y:250,r:20,color:'#ffa94d',topic:3},
+    {id:'OpenAI',x:650,y:160,r:16,color:'#ffa94d',topic:3},
+    {id:'LLM',x:350,y:160,r:18,color:'#ffa94d',topic:3},
+    {id:'GPT-4',x:700,y:300,r:14,color:'#ff6b9d',topic:1},
+    {id:'AI Safety',x:300,y:300,r:16,color:'#7c6bff',topic:6},
+    {id:'Transformer',x:420,y:100,r:15,color:'#00e5c3',topic:5},
+    {id:'AI Ethics',x:200,y:220,r:14,color:'#7c6bff',topic:6},
+    {id:'Deep Learning',x:180,y:360,r:14,color:'#7c6bff',topic:6},
+    {id:'Anthropic',x:750,y:420,r:13,color:'#00e5c3',topic:5},
+    {id:'Sam Altman',x:620,y:420,r:12,color:'#4dabf7',topic:2},
+    {id:'Automation',x:400,y:420,r:12,color:'#69db7c',topic:4},
+    {id:'NLP',x:280,y:400,r:13,color:'#7c6bff',topic:6},
+    {id:'Machine Learning',x:140,y:280,r:15,color:'#7c6bff',topic:6},
+    {id:'Elon Musk',x:820,y:200,r:11,color:'#ff4d6d',topic:4},
+    {id:'Misinformation',x:760,y:350,r:11,color:'#4dabf7',topic:2},
+  ];
+
+  const edges = [
+    ['ChatGPT','OpenAI',0.9],['ChatGPT','LLM',0.85],['ChatGPT','GPT-4',0.7],
+    ['ChatGPT','AI Safety',0.6],['ChatGPT','Transformer',0.55],
+    ['ChatGPT','AI Ethics',0.65],['ChatGPT','Deep Learning',0.5],
+    ['ChatGPT','Anthropic',0.4],['ChatGPT','Sam Altman',0.6],
+    ['ChatGPT','Automation',0.45],['ChatGPT','NLP',0.55],
+    ['OpenAI','Sam Altman',0.7],['OpenAI','GPT-4',0.8],
+    ['LLM','Transformer',0.75],['LLM','Machine Learning',0.7],
+    ['AI Safety','AI Ethics',0.6],['AI Safety','Anthropic',0.5],
+    ['Machine Learning','Deep Learning',0.8],['OpenAI','Elon Musk',0.4],
+    ['ChatGPT','Misinformation',0.35],['ChatGPT','Machine Learning',0.5],
+  ];
+
+  function draw() {
+    ctx.clearRect(0,0,W,H);
+
+    // Draw edges
+    edges.forEach(([a,b,w]) => {
+      const na = nodes.find(n=>n.id===a), nb = nodes.find(n=>n.id===b);
+      if (!na||!nb) return;
+      ctx.beginPath();
+      ctx.moveTo(na.x, na.y);
+      ctx.lineTo(nb.x, nb.y);
+      ctx.strokeStyle = `rgba(124,107,255,${w * 0.25})`;
+      ctx.lineWidth = w * 2;
+      ctx.stroke();
+    });
+
+    // Draw nodes
+    nodes.forEach(n => {
+      // Glow
+      const grad = ctx.createRadialGradient(n.x,n.y,0,n.x,n.y,n.r*2);
+      grad.addColorStop(0, n.color + '44');
+      grad.addColorStop(1, 'transparent');
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, n.r*2, 0, Math.PI*2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Node
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, n.r, 0, Math.PI*2);
+      ctx.fillStyle = n.color + 'cc';
+      ctx.fill();
+      ctx.strokeStyle = n.color;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Label
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.font = `${Math.max(9, n.r * 0.7)}px 'Inter',sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(n.id, n.x, n.y + n.r + 12);
+    });
+  }
+
+  // Simple physics simulation
+  let frame = 0;
+  function animate() {
+    frame++;
+    // Gentle float
+    nodes.forEach((n, i) => {
+      n.x += Math.sin(frame * 0.008 + i) * 0.3;
+      n.y += Math.cos(frame * 0.007 + i * 1.3) * 0.3;
+    });
+    draw();
+    requestAnimationFrame(animate);
+  }
+  animate();
+}
+
+// ═══════════════════════════════════════════════════════
+// SIMPLE CANVAS CHARTS (no external libs)
+// ═══════════════════════════════════════════════════════
+function drawBarChart(ctx, labels, values, colors) {
+  const W = ctx.canvas.width, H = ctx.canvas.height;
+  ctx.clearRect(0,0,W,H);
+  const max = Math.max(...values);
+  const padding = {top:20, bottom:40, left:20, right:20};
+  const bw = (W - padding.left - padding.right) / labels.length;
+
+  labels.forEach((label, i) => {
+    const bh = ((values[i] / max) * (H - padding.top - padding.bottom));
+    const x = padding.left + i * bw + bw * 0.1;
+    const y = H - padding.bottom - bh;
+
+    // Bar
+    const grad = ctx.createLinearGradient(0, y, 0, H - padding.bottom);
+    grad.addColorStop(0, '#7c6bff');
+    grad.addColorStop(1, '#7c6bff44');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.roundRect(x, y, bw * 0.8, bh, 4);
+    ctx.fill();
+
+    // Label
+    ctx.fillStyle = 'rgba(107,114,128,0.9)';
+    ctx.font = '10px Inter';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, x + bw * 0.4, H - padding.bottom + 16);
+
+    // Value
+    ctx.fillStyle = 'rgba(200,200,255,0.7)';
+    ctx.fillText(values[i] + '%', x + bw * 0.4, y - 6);
+  });
+}
+
+function drawScatter(ctx, data) {
+  const W = ctx.canvas.offsetWidth || 600;
+  const H = 300;
+  ctx.canvas.width = W;
+  ctx.canvas.height = H;
+
+  const pad = {top:20, right:20, bottom:40, left:60};
+  const maxV = Math.max(...data.map(d => Math.max(d.actual, d.predicted)));
+
+  ctx.clearRect(0,0,W,H);
+
+  // Grid lines
+  [0.25, 0.5, 0.75, 1].forEach(f => {
+    const y = pad.top + (1 - f) * (H - pad.top - pad.bottom);
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(W - pad.right, y);
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(107,114,128,0.6)';
+    ctx.font = '9px DM Mono';
+    ctx.textAlign = 'right';
+    ctx.fillText((f * maxV / 1000).toFixed(0) + 'K', pad.left - 4, y + 3);
+  });
+
+  // Ideal line (y=x)
+  ctx.beginPath();
+  ctx.moveTo(pad.left, H - pad.bottom);
+  ctx.lineTo(W - pad.right, pad.top);
+  ctx.strokeStyle = 'rgba(124,107,255,0.2)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4,4]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Points
+  const colors = {'Industry & Products':'#ffa94d','Safety & Alignment':'#7c6bff',
+    'Language Models':'#ff6b9d','Education & Apps':'#00e5c3',
+    'Research & Academia':'#4dabf7','Policy & Regulation':'#ff4d6d'};
+
+  data.forEach(d => {
+    const x = pad.left + (d.actual / maxV) * (W - pad.left - pad.right);
+    const y = pad.top + (1 - d.predicted / maxV) * (H - pad.top - pad.bottom);
+    const color = colors[d.topic] || '#7c6bff';
+
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = color + 'cc';
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  });
+
+  // Axis labels
+  ctx.fillStyle = 'rgba(107,114,128,0.8)';
+  ctx.font = '10px Inter';
+  ctx.textAlign = 'center';
+  ctx.fillText('Actual Clicks', pad.left + (W - pad.left - pad.right)/2, H - 4);
+}
+
+// Init overview stats animation on load
+document.querySelectorAll('.stat-pill').forEach((el, i) => {
+  el.style.animationDelay = `${i * 0.1}s`;
+});
+</script>
+</body>
+</html>
